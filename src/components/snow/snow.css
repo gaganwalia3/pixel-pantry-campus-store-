@@ -1,0 +1,117 @@
+/* Hero winter scene — scoped to .snow-scene so nothing else is affected. */
+
+.snow-scene {
+  --yard-w: clamp(440px, 37vw, 800px);
+  --yard-right: clamp(30px, 3.5vw, 80px);
+  --yard-bottom: clamp(90px, calc(var(--eh, 600px) * 0.2), 230px);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* soft icy tint so white snow stays visible on the cream hero */
+.snow-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(180deg,
+      rgba(186, 214, 240, 0.30) 0%,
+      rgba(210, 228, 245, 0.16) 48%,
+      rgba(255, 255, 255, 0) 100%);
+}
+
+/* snowy hill the house + reindeer stand on */
+.snow-hill {
+  position: absolute;
+  z-index: 1;
+  right: calc(var(--yard-right) - 26px);
+  bottom: 0;
+  width: calc(var(--yard-w) + 52px);
+  height: calc(var(--gap, 0px) + var(--yard-bottom) + 20px);
+  border-radius: 90px 90px 0 0 / 46px 46px 0 0;
+  background: linear-gradient(180deg, #f6fafd 0%, #e1ecf6 100%);
+  border-top: 1.4px solid #cfe0ef;
+}
+
+/* canvas sits above the hero text so snow falls over everything;
+   pointer-events stay off so buttons and the search box keep working */
+.snow-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.snow-yard {
+  position: absolute;
+  z-index: 2;
+  right: var(--yard-right);
+  bottom: calc(var(--gap, 0px) + var(--yard-bottom));
+  width: var(--yard-w);
+  height: auto;
+}
+
+.snow-yard .yard-nod {
+  animation: yardNod 3.6s ease-in-out infinite;
+}
+
+.snow-yard .yard-nod--graze {
+  animation-name: yardGraze;
+  animation-duration: 4.4s;
+}
+
+.snow-yard .yard-light {
+  animation: yardTwinkle 1.8s ease-in-out infinite;
+}
+
+.snow-yard .yard-glow,
+.snow-yard .yard-nose-glow {
+  animation: yardPulse 3s ease-in-out infinite;
+}
+
+.snow-yard .yard-window {
+  animation: yardFlicker 4s ease-in-out infinite;
+}
+
+@keyframes yardNod {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4deg); }
+}
+
+@keyframes yardGraze {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(5deg); }
+  70% { transform: rotate(-2deg); }
+}
+
+@keyframes yardTwinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes yardPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes yardFlicker {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.86; }
+}
+
+@media (max-width: 900px) {
+  .snow-yard,
+  .snow-hill {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow-yard * {
+    animation: none !important;
+  }
+}

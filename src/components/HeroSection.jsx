@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import SnowScene from './snow/SnowScene';
 
 export default function HeroSection({
   onSearch,
@@ -26,6 +27,8 @@ export default function HeroSection({
 
   return (
     <section className="hero" id="home">
+      <SnowScene />
+
       <div className="hero-copy">
         <div className="hero-eyebrow">
           CAMPUS MARKETPLACE
@@ -92,14 +95,6 @@ export default function HeroSection({
         </div>
       </div>
 
-      <div className="hero-art" aria-hidden="true">
-        <img
-          className="hero-store-image"
-          src="/super-daily-store-transparent-16.png"
-          alt=""
-          draggable="false"
-        />
-      </div>
     </section>
   );
 }
