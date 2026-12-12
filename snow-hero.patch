@@ -1,0 +1,1582 @@
+diff --git a/src/components/HeroSection.jsx b/src/components/HeroSection.jsx
+index 8863ca5..36583a0 100644
+--- a/src/components/HeroSection.jsx
++++ b/src/components/HeroSection.jsx
+@@ -1,4 +1,5 @@
+ import React, { useState } from 'react';
++import SnowScene from './snow/SnowScene';
+ 
+ export default function HeroSection({
+   onSearch,
+@@ -26,6 +27,8 @@ export default function HeroSection({
+ 
+   return (
+     <section className="hero" id="home">
++      <SnowScene />
++
+       <div className="hero-copy">
+         <div className="hero-eyebrow">
+           CAMPUS MARKETPLACE
+@@ -92,14 +95,6 @@ export default function HeroSection({
+         </div>
+       </div>
+ 
+-      <div className="hero-art" aria-hidden="true">
+-        <img
+-          className="hero-store-image"
+-          src="/super-daily-store-transparent-16.png"
+-          alt=""
+-          draggable="false"
+-        />
+-      </div>
+     </section>
+   );
+ }
+\ No newline at end of file
+diff --git a/src/components/snow/SnowScene.jsx b/src/components/snow/SnowScene.jsx
+new file mode 100644
+index 0000000..509909c
+--- /dev/null
++++ b/src/components/snow/SnowScene.jsx
+@@ -0,0 +1,108 @@
++import React, { useEffect, useRef } from 'react';
++import { createSnowEngine } from './snowEngine';
++import SnowYard from './SnowYard';
++import './snow.css';
++
++/*
++  Winter scene for the hero section only.
++  Purely visual: no network, storage, auth or routing code in here.
++*/
++export default function SnowScene() {
++  const rootRef = useRef(null);
++  const canvasRef = useRef(null);
++
++  useEffect(() => {
++    const root = rootRef.current;
++    const canvas = canvasRef.current;
++    if (!root || !canvas) return undefined;
++
++    const ctx = canvas.getContext('2d');
++    if (!ctx) return undefined;
++
++    const engine = createSnowEngine();
++    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
++
++    let raf = 0;
++    let last = 0;
++    let dpr = 1;
++    let visible = true;
++
++    const render = () => {
++      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++      ctx.clearRect(0, 0, engine.width, engine.height);
++      engine.draw(ctx);
++    };
++
++    const loop = (now) => {
++      raf = requestAnimationFrame(loop);
++      const dt = last ? (now - last) / 1000 : 1 / 60;
++      last = now;
++      engine.update(Math.min(dt, 0.05));
++      render();
++    };
++
++    const start = () => {
++      if (raf || reduce.matches || !visible) return;
++      last = 0;
++      raf = requestAnimationFrame(loop);
++    };
++
++    const stop = () => {
++      cancelAnimationFrame(raf);
++      raf = 0;
++    };
++
++    const fit = () => {
++      const rect = root.getBoundingClientRect();
++      const w = Math.max(1, Math.round(rect.width));
++      const h = Math.max(1, Math.round(rect.height));
++      dpr = Math.min(window.devicePixelRatio || 1, 1.75);
++      canvas.width = Math.round(w * dpr);
++      canvas.height = Math.round(h * dpr);
++      engine.resize(w, h);
++      if (reduce.matches) {
++        engine.warm();
++      }
++      render();
++    };
++
++    const onMotionChange = () => {
++      if (reduce.matches) {
++        stop();
++        engine.warm();
++        render();
++      } else {
++        start();
++      }
++    };
++
++    fit();
++    start();
++
++    const resizeObserver = new ResizeObserver(fit);
++    resizeObserver.observe(root);
++
++    const io = new IntersectionObserver(([entry]) => {
++      visible = entry.isIntersecting;
++      if (visible) start();
++      else stop();
++    });
++    io.observe(root);
++
++    reduce.addEventListener('change', onMotionChange);
++
++    return () => {
++      stop();
++      resizeObserver.disconnect();
++      io.disconnect();
++      reduce.removeEventListener('change', onMotionChange);
++    };
++  }, []);
++
++  return (
++    <div className="snow-scene" ref={rootRef} aria-hidden="true">
++      <SnowYard />
++      <canvas className="snow-canvas" ref={canvasRef} />
++    </div>
++  );
++}
+diff --git a/src/components/snow/SnowYard.jsx b/src/components/snow/SnowYard.jsx
+new file mode 100644
+index 0000000..c7db48e
+--- /dev/null
++++ b/src/components/snow/SnowYard.jsx
+@@ -0,0 +1,382 @@
++import React from 'react';
++
++/* Reindeer drawn facing right, hooves on (0,0). */
++function Reindeer({
++  x,
++  y,
++  scale = 1,
++  flip = false,
++  graze = false,
++  rudolph = false,
++  delay = 0,
++}) {
++  const body = '#a8693a';
++  const headTransform = graze ? 'translate(12 44) rotate(75 92 -88)' : undefined;
++
++  return (
++    <g
++      transform={`translate(${x} ${y}) scale(${flip ? -scale : scale} ${scale})`}
++    >
++      {/* far legs */}
++      <g stroke="#7a4c2b" strokeWidth="6.5" strokeLinecap="round">
++        <line x1="34" y1="-40" x2="34" y2="-6" />
++        <line x1="78" y1="-40" x2="78" y2="-6" />
++      </g>
++      <g stroke="#2f2420" strokeWidth="7" strokeLinecap="round">
++        <line x1="34" y1="-5" x2="34" y2="0" />
++        <line x1="78" y1="-5" x2="78" y2="0" />
++      </g>
++
++      {/* tail */}
++      <ellipse cx="14" cy="-60" rx="5.5" ry="4.5" fill="#fff" stroke="#d3c3ae" strokeWidth=".8" />
++
++      {/* body */}
++      <ellipse cx="50" cy="-52" rx="36" ry="19" fill={body} />
++      <ellipse cx="52" cy="-42" rx="26" ry="8" fill="#e9cfa8" opacity=".92" />
++
++      {/* near legs */}
++      <g stroke="#9a6137" strokeWidth="7" strokeLinecap="round">
++        <line x1="22" y1="-40" x2="22" y2="-6" />
++        <line x1="68" y1="-40" x2="68" y2="-6" />
++      </g>
++      <g stroke="#2f2420" strokeWidth="7.5" strokeLinecap="round">
++        <line x1="22" y1="-5" x2="22" y2="0" />
++        <line x1="68" y1="-5" x2="68" y2="0" />
++      </g>
++
++      {/* neck */}
++      {graze ? (
++        <path
++          d="M72 -62 Q92 -62 104 -44"
++          stroke={body}
++          strokeWidth="15"
++          strokeLinecap="round"
++          fill="none"
++        />
++      ) : (
++        <path
++          d="M72 -62 Q86 -70 92 -88"
++          stroke={body}
++          strokeWidth="15"
++          strokeLinecap="round"
++          fill="none"
++        />
++      )}
++      <ellipse cx="80" cy="-58" rx="9" ry="10" fill="#f5ead8" />
++
++      {/* head */}
++      <g
++        className={graze ? 'yard-nod yard-nod--graze' : 'yard-nod'}
++        style={{
++          animationDelay: `${delay}s`,
++          transformOrigin: graze ? '104px -44px' : '92px -88px',
++        }}
++      >
++        <g transform={headTransform}>
++          <g>
++            {/* antlers */}
++            <g
++              stroke="#6a4527"
++              strokeWidth="3.2"
++              strokeLinecap="round"
++              fill="none"
++            >
++              <path d="M96 -102 C92 -118 98 -128 94 -140" />
++              <path d="M95 -118 C88 -122 84 -128 80 -128" />
++              <path d="M97 -126 C104 -130 108 -136 108 -140" />
++              <path d="M102 -102 C105 -118 113 -126 115 -138" />
++              <path d="M106 -118 C113 -120 119 -124 123 -124" />
++            </g>
++            <ellipse
++              cx="92"
++              cy="-102"
++              rx="4"
++              ry="8"
++              transform="rotate(-35 92 -102)"
++              fill="#8d5a34"
++            />
++            <ellipse
++              cx="100"
++              cy="-94"
++              rx="13"
++              ry="10.5"
++              transform="rotate(-12 100 -94)"
++              fill={body}
++            />
++            <ellipse cx="111" cy="-90" rx="9" ry="7" fill="#e0b88c" />
++            {rudolph && (
++              <circle
++                className="yard-nose-glow"
++                cx="118"
++                cy="-90"
++                r="8"
++                fill="rgba(255,45,45,.4)"
++              />
++            )}
++            <circle
++              cx="118"
++              cy="-90"
++              r="3.8"
++              fill={rudolph ? '#ff2d2d' : '#2b2220'}
++            />
++            <circle cx="102" cy="-97" r="2.2" fill="#1f1a18" />
++            <circle cx="102.7" cy="-97.7" r=".7" fill="#fff" />
++          </g>
++        </g>
++      </g>
++
++      {/* scarf */}
++      <path
++        d={graze ? 'M82 -62 Q94 -60 100 -50' : 'M79 -78 Q88 -70 96 -80'}
++        stroke="#ff6418"
++        strokeWidth="7"
++        strokeLinecap="round"
++        fill="none"
++      />
++      <path
++        d={graze ? 'M86 -60 L84 -44' : 'M82 -74 L80 -58'}
++        stroke="#ff6418"
++        strokeWidth="6"
++        strokeLinecap="round"
++        fill="none"
++      />
++      <circle cx={graze ? 93 : 88} cy={graze ? -56 : -72} r="2.6" fill="#ffd24a" />
++
++      {/* snow on the back */}
++      <path
++        d="M20 -66 Q36 -80 52 -72 Q68 -80 82 -66 Q60 -70 50 -66 Q36 -70 20 -66 Z"
++        fill="#fff"
++        stroke="#d0e1f0"
++        strokeWidth=".9"
++      />
++    </g>
++  );
++}
++
++const ICICLES = [
++  [330, 12],
++  [358, 9],
++  [398, 14],
++  [424, 8],
++  [466, 13],
++  [500, 9],
++  [532, 15],
++  [558, 8],
++];
++
++const LIGHT_COLORS = ['#ffd24a', '#5fd16a', '#ff5f5f', '#5fb8ff'];
++
++export default function SnowYard() {
++  const lights = [];
++  for (let i = 0; i < 11; i += 1) {
++    lights.push({
++      x: 322 + i * 24.6,
++      y: 152 + (i % 2 === 0 ? 0 : 3),
++      c: LIGHT_COLORS[i % LIGHT_COLORS.length],
++      d: (i % 4) * 0.45,
++    });
++  }
++
++  return (
++    <svg
++      className="snow-yard"
++      viewBox="0 0 620 240"
++      preserveAspectRatio="xMaxYMax meet"
++      aria-hidden="true"
++      focusable="false"
++    >
++      <defs>
++        <linearGradient id="yardMound" x1="0" y1="0" x2="0" y2="1">
++          <stop offset="0" stopColor="#ffffff" />
++          <stop offset="1" stopColor="#e8f1f9" />
++        </linearGradient>
++        <radialGradient id="yardWindowGlow" cx="50%" cy="50%" r="50%">
++          <stop offset="0" stopColor="#ffd36b" stopOpacity=".55" />
++          <stop offset="1" stopColor="#ffd36b" stopOpacity="0" />
++        </radialGradient>
++      </defs>
++
++      {/* distant mound */}
++      <path
++        d="M0 240 L0 212 C50 204 100 208 150 210 C200 212 240 204 290 198 C340 190 390 196 440 195 C490 194 545 198 585 202 C602 204 612 208 620 210 L620 240 Z"
++        fill="#d9e7f3"
++      />
++
++      {/* window light spilling on the snow */}
++      <ellipse
++        className="yard-glow"
++        cx="394"
++        cy="214"
++        rx="70"
++        ry="20"
++        fill="url(#yardWindowGlow)"
++      />
++
++      {/* ---------- house ---------- */}
++      <g>
++        {/* walls */}
++        <rect x="340" y="124" width="200" height="100" fill="#d93b2b" />
++        <g stroke="rgba(110,16,10,.22)" strokeWidth="1.2">
++          {[136, 148, 160, 172, 184, 196, 208].map((yy) => (
++            <line key={yy} x1="340" y1={yy} x2="540" y2={yy} />
++          ))}
++        </g>
++        <rect x="340" y="124" width="200" height="14" fill="rgba(80,10,6,.25)" />
++
++        {/* roof (dark rafters) */}
++        <polygon points="298,138 440,30 582,138" fill="#5a3a30" />
++        <rect x="302" y="134" width="276" height="7" fill="#4a2e26" />
++
++        {/* chimney */}
++        <rect x="494" y="44" width="26" height="56" fill="#a8412f" />
++        <g stroke="rgba(60,15,8,.35)" strokeWidth="1">
++          <line x1="494" y1="56" x2="520" y2="56" />
++          <line x1="494" y1="68" x2="520" y2="68" />
++          <line x1="494" y1="80" x2="520" y2="80" />
++          <line x1="507" y1="44" x2="507" y2="56" />
++          <line x1="500" y1="56" x2="500" y2="68" />
++          <line x1="513" y1="68" x2="513" y2="80" />
++        </g>
++        <rect x="490" y="40" width="34" height="8" fill="#7b2f23" />
++        <path
++          d="M488 41 Q494 30 507 34 Q520 28 526 41 Z"
++          fill="#fff"
++          stroke="#cfe0ef"
++          strokeWidth=".9"
++        />
++
++        {/* snow blanket on the roof */}
++        <path
++          d="M440 38 L574 138 C566 152 552 142 544 148 C534 156 518 142 506 149 C494 156 480 143 466 148 C454 153 442 141 428 147 C416 152 402 142 388 148 C376 154 362 142 350 148 C338 154 322 142 314 149 C308 152 302 146 298 138 Z"
++          fill="#ffffff"
++          stroke="#cfe0ef"
++          strokeWidth="1"
++        />
++        <path
++          d="M440 38 L574 138 C566 152 552 142 544 148 L470 100 Z"
++          fill="#eaf2fa"
++          opacity=".85"
++        />
++        <path
++          d="M310 134 Q332 126 352 132 M392 112 Q410 98 428 96 M452 70 Q462 66 470 74"
++          stroke="#d3e3f1"
++          strokeWidth="2.4"
++          strokeLinecap="round"
++          fill="none"
++        />
++
++        {/* icicles */}
++        <g fill="#e3f2ff" stroke="#b9d6ee" strokeWidth=".7">
++          {ICICLES.map(([ix, len]) => (
++            <polygon
++              key={ix}
++              points={`${ix - 4},147 ${ix + 4},147 ${ix},${147 + len}`}
++            />
++          ))}
++        </g>
++
++        {/* string lights */}
++        <path
++          d="M318 150 Q330 160 342 152 T366 152 T391 152 T416 152 T440 152 T465 152 T490 152 T514 152 T539 152 T563 152"
++          stroke="rgba(30,30,30,.45)"
++          strokeWidth="1"
++          fill="none"
++        />
++        {lights.map((l, i) => (
++          <circle
++            key={i}
++            className="yard-light"
++            cx={l.x}
++            cy={l.y + 4}
++            r="3.2"
++            fill={l.c}
++            style={{ animationDelay: `${l.d}s` }}
++          />
++        ))}
++
++        {/* window */}
++        <rect x="364" y="162" width="60" height="48" rx="4" fill="#fff4e0" />
++        <rect
++          className="yard-window"
++          x="370"
++          y="168"
++          width="48"
++          height="36"
++          fill="#ffd36b"
++        />
++        <g stroke="#fff4e0" strokeWidth="3">
++          <line x1="394" y1="168" x2="394" y2="204" />
++          <line x1="370" y1="186" x2="418" y2="186" />
++        </g>
++        <path
++          d="M360 210 Q394 204 428 210 L428 215 L360 215 Z"
++          fill="#fff"
++          stroke="#cfe0ef"
++          strokeWidth=".9"
++        />
++
++        {/* door */}
++        <path
++          d="M452 224 V168 Q452 152 468 152 H484 Q500 152 500 168 V224 Z"
++          fill="#7a4a2e"
++          stroke="#4d2d1b"
++          strokeWidth="1.5"
++        />
++        <g stroke="rgba(40,20,10,.35)" strokeWidth="1.2" fill="none">
++          <rect x="458" y="176" width="16" height="18" rx="2" />
++          <rect x="478" y="176" width="16" height="18" rx="2" />
++          <rect x="458" y="198" width="16" height="20" rx="2" />
++          <rect x="478" y="198" width="16" height="20" rx="2" />
++        </g>
++        <circle cx="494" cy="198" r="2.6" fill="#ffd24a" />
++        <circle
++          cx="476"
++          cy="171"
++          r="9"
++          fill="none"
++          stroke="#2f8f4a"
++          strokeWidth="5"
++        />
++        <g fill="#ff4040">
++          <circle cx="470" cy="165" r="2" />
++          <circle cx="483" cy="168" r="2" />
++          <circle cx="474" cy="180" r="2" />
++        </g>
++        <path d="M472 162 L476 167 L480 162 L476 164 Z" fill="#ff4040" />
++
++        {/* porch lamp */}
++        <circle
++          className="yard-glow"
++          cx="518"
++          cy="178"
++          r="15"
++          fill="rgba(255,211,107,.35)"
++        />
++        <rect x="514" y="172" width="8" height="12" rx="2" fill="#ffe27a" stroke="#7a5a12" strokeWidth="1" />
++      </g>
++
++      {/* chimney smoke */}
++      <g className="yard-smoke" fill="#fff" stroke="#cfdbe8" strokeWidth=".8">
++        <circle cx="507" cy="34" r="6" style={{ animationDelay: '0s' }} />
++        <circle cx="507" cy="34" r="6" style={{ animationDelay: '1.4s' }} />
++        <circle cx="507" cy="34" r="6" style={{ animationDelay: '2.8s' }} />
++      </g>
++
++      {/* ---------- reindeer ---------- */}
++      <Reindeer x={40} y={226} rudolph delay={0} />
++      <Reindeer x={176} y={228} scale={0.92} graze delay={0.6} />
++
++      {/* front mound covers hooves + door step */}
++      <path
++        d="M0 240 L0 224 C40 216 90 219 140 221 C190 223 235 218 285 212 C330 206 380 210 430 209 C480 208 540 211 580 215 C600 217 612 220 620 222 L620 240 Z"
++        fill="url(#yardMound)"
++      />
++      <path
++        d="M0 224 C40 216 90 219 140 221 C190 223 235 218 285 212 C330 206 380 210 430 209 C480 208 540 211 580 215 C600 217 612 220 620 222"
++        fill="none"
++        stroke="#cfe0ef"
++        strokeWidth="1.4"
++      />
++    </svg>
++  );
++}
+diff --git a/src/components/snow/snow.css b/src/components/snow/snow.css
+new file mode 100644
+index 0000000..6505d51
+--- /dev/null
++++ b/src/components/snow/snow.css
+@@ -0,0 +1,110 @@
++/* Hero winter scene — scoped to .snow-scene so nothing else is affected. */
++
++.snow-scene {
++  position: absolute;
++  inset: 0;
++  z-index: 1;
++  overflow: hidden;
++  pointer-events: none;
++}
++
++/* soft icy tint so white snow stays visible on the cream hero */
++.snow-scene::before {
++  content: "";
++  position: absolute;
++  inset: 0;
++  background:
++    linear-gradient(180deg,
++      rgba(186, 214, 240, 0.34) 0%,
++      rgba(210, 228, 245, 0.18) 48%,
++      rgba(255, 255, 255, 0) 100%);
++}
++
++.snow-canvas {
++  position: absolute;
++  inset: 0;
++  width: 100%;
++  height: 100%;
++  display: block;
++}
++
++.snow-yard {
++  position: absolute;
++  right: clamp(130px, 11vw, 230px);
++  bottom: 0;
++  width: clamp(360px, 34vw, 760px);
++  height: auto;
++}
++
++.snow-yard .yard-nod {
++  animation: yardNod 3.6s ease-in-out infinite;
++}
++
++.snow-yard .yard-nod--graze {
++  animation-name: yardGraze;
++  animation-duration: 4.4s;
++}
++
++.snow-yard .yard-light {
++  animation: yardTwinkle 1.8s ease-in-out infinite;
++}
++
++.snow-yard .yard-glow,
++.snow-yard .yard-nose-glow {
++  animation: yardPulse 3s ease-in-out infinite;
++}
++
++.snow-yard .yard-window {
++  animation: yardFlicker 4s ease-in-out infinite;
++}
++
++.snow-yard .yard-smoke circle {
++  transform-box: fill-box;
++  transform-origin: center;
++  opacity: 0;
++  animation: yardSmoke 4.2s ease-out infinite;
++}
++
++@keyframes yardNod {
++  0%, 100% { transform: rotate(0deg); }
++  50% { transform: rotate(-4deg); }
++}
++
++@keyframes yardGraze {
++  0%, 100% { transform: rotate(0deg); }
++  45% { transform: rotate(5deg); }
++  70% { transform: rotate(-2deg); }
++}
++
++@keyframes yardTwinkle {
++  0%, 100% { opacity: 1; }
++  50% { opacity: 0.35; }
++}
++
++@keyframes yardPulse {
++  0%, 100% { opacity: 0.55; }
++  50% { opacity: 1; }
++}
++
++@keyframes yardFlicker {
++  0%, 100% { opacity: 1; }
++  50% { opacity: 0.86; }
++}
++
++@keyframes yardSmoke {
++  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
++  15% { opacity: 0.9; }
++  100% { opacity: 0; transform: translate(-22px, -64px) scale(2.2); }
++}
++
++@media (max-width: 900px) {
++  .snow-yard {
++    display: none;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .snow-yard * {
++    animation: none !important;
++  }
++}
+diff --git a/src/components/snow/snowEngine.js b/src/components/snow/snowEngine.js
+new file mode 100644
+index 0000000..84d1b3f
+--- /dev/null
++++ b/src/components/snow/snowEngine.js
+@@ -0,0 +1,923 @@
++/*
++  Snow scene engine (hero section only).
++
++  Pure canvas logic: no DOM access, no network, no storage.
++  Cycle: snow falls and piles up from the bottom -> a tractor drives left to
++  right plowing it into a growing snowball -> at the right end the ball becomes
++  a snowman -> tractor backs out -> snowman melts -> repeat.
++*/
++
++const TAU = Math.PI * 2;
++const COL = 4; // pile resolution in px
++const FILL_TIME = 13; // seconds for a cleared column to refill with snow
++
++const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
++const lerp = (a, b, t) => a + (b - a) * t;
++const easeOutQuad = (t) => 1 - (1 - t) * (1 - t);
++const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
++const easeOutBack = (t) => {
++  const c1 = 1.70158;
++  const c3 = c1 + 1;
++  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
++};
++const seg = (t, start, dur) => clamp((t - start) / dur, 0, 1);
++
++export function createSnowEngine() {
++  let W = 0;
++  let H = 0;
++  let S = 1;
++  let lite = false;
++  let cols = 0;
++  let clock = 0;
++
++  let noise = new Float32Array(0);
++  let clearedAt = new Float32Array(0);
++  let heights = new Float32Array(0);
++  let smooth = new Float32Array(0);
++
++  let flakes = [];
++  let crystals = [];
++  let particles = [];
++
++  const ph = [Math.random() * TAU, Math.random() * TAU, Math.random() * TAU];
++
++  const rig = {
++    phase: 'wait',
++    t: 0,
++    x: 0,
++    wheel: 0,
++    ballR: 0,
++    ballRot: 0,
++    revSpeed: 0,
++    spawnAcc: 0,
++    first: true,
++  };
++
++  /* ---------- geometry (all depend on S) ---------- */
++  const BL = () => 205 * S; // blade leading edge from tractor origin
++  const rMax = () => 36 * S;
++  const snowmanX = () => W - 112 * S;
++  const ground = () => H - 3 * S;
++  const startX = () => -BL() - 12 * S;
++  const endX = () => snowmanX() - rMax() - BL() + 8 * S;
++  const speed = () => clamp(W / 13, 90, 160);
++  const cap = () => (lite ? 12 : 33) * S;
++  const base = () => 5 * S;
++
++  function buildFlakes() {
++    const count = clamp(Math.round((W * H) / 8500), 50, 190);
++    flakes = [];
++    for (let i = 0; i < count; i += 1) {
++      flakes.push(spawnFlake(true));
++    }
++    crystals = [];
++    const cc = clamp(Math.round(W / 230), 3, 9);
++    for (let i = 0; i < cc; i += 1) {
++      crystals.push({
++        x: Math.random() * W,
++        y: Math.random() * H,
++        r: 4 + Math.random() * 4,
++        vy: 22 + Math.random() * 16,
++        rot: Math.random() * TAU,
++        spin: (Math.random() - 0.5) * 1.2,
++        ph: Math.random() * TAU,
++      });
++    }
++  }
++
++  function spawnFlake(anywhere) {
++    const size = 1.1 + Math.pow(Math.random(), 1.8) * 2.7;
++    return {
++      x: Math.random() * W,
++      y: anywhere ? Math.random() * H : -8 - Math.random() * 40,
++      r: size,
++      vy: 26 + size * 15 + Math.random() * 10,
++      ph: Math.random() * TAU,
++      sway: 6 + Math.random() * 12,
++    };
++  }
++
++  function resetCycle(initial) {
++    rig.phase = 'wait';
++    rig.t = 0;
++    rig.x = startX();
++    rig.ballR = 0;
++    rig.ballRot = 0;
++    rig.first = initial;
++    particles = particles.filter((p) => p.kind !== 'spray');
++  }
++
++  function resize(w, h) {
++    const oldW = W;
++    W = Math.max(1, w);
++    H = Math.max(1, h);
++    S = clamp(Math.min(H / 560, W / 1000), 0.5, 1.25);
++    lite = W < 640;
++
++    const n = Math.ceil(W / COL) + 2;
++    const prevClear = clearedAt;
++    const prevCols = cols;
++    cols = n;
++    noise = new Float32Array(n);
++    clearedAt = new Float32Array(n);
++    heights = new Float32Array(n);
++    smooth = new Float32Array(n);
++    for (let i = 0; i < n; i += 1) {
++      const x = i * COL;
++      noise[i] =
++        0.9 +
++        0.12 * Math.sin(x * 0.011 + ph[0]) +
++        0.07 * Math.sin(x * 0.027 + ph[1]) +
++        0.04 * Math.sin(x * 0.067 + ph[2]);
++      if (prevCols) {
++        const j = clamp(Math.round((i / n) * prevCols), 0, prevCols - 1);
++        clearedAt[i] = prevClear[j];
++      } else {
++        clearedAt[i] = clock - FILL_TIME * 0.5;
++      }
++    }
++
++    buildFlakes();
++
++    if (oldW > 0 && rig.phase !== 'wait') {
++      rig.x *= W / oldW;
++    }
++    if (!prevCols) resetCycle(true);
++    else if (rig.phase === 'wait') rig.x = startX();
++  }
++
++  /* ---------- simulation ---------- */
++  function columnHeight(i) {
++    const age = (clock - clearedAt[i]) / FILL_TIME;
++    const grow = easeOutQuad(clamp(age, 0, 1));
++    return base() + (cap() - base()) * noise[i] * grow;
++  }
++
++  function surfaceAt(x) {
++    const i = clamp(Math.round(x / COL), 0, cols - 1);
++    return H - heights[i];
++  }
++
++  function clearRange(x0, x1) {
++    const i0 = clamp(Math.floor(x0 / COL), 0, cols - 1);
++    const i1 = clamp(Math.ceil(x1 / COL), 0, cols - 1);
++    for (let i = i0; i <= i1; i += 1) clearedAt[i] = clock;
++  }
++
++  function addParticle(p) {
++    if (particles.length < 140) particles.push(p);
++  }
++
++  function update(dt) {
++    clock += dt;
++
++    for (let i = 0; i < cols; i += 1) heights[i] = columnHeight(i);
++
++    // flakes
++    for (let i = 0; i < flakes.length; i += 1) {
++      const f = flakes[i];
++      f.y += f.vy * dt;
++      f.x += (Math.sin(clock * 0.7 + f.ph) * f.sway + 7) * dt;
++      if (f.x > W + 6) f.x = -6;
++      if (f.y >= surfaceAt(f.x) - 1) {
++        const n = spawnFlake(false);
++        f.x = n.x;
++        f.y = n.y;
++        f.r = n.r;
++        f.vy = n.vy;
++        f.sway = n.sway;
++      }
++    }
++    for (let i = 0; i < crystals.length; i += 1) {
++      const c = crystals[i];
++      c.y += c.vy * dt;
++      c.x += (Math.sin(clock * 0.5 + c.ph) * 10 + 5) * dt;
++      c.rot += c.spin * dt;
++      if (c.x > W + 10) c.x = -10;
++      if (c.y >= surfaceAt(c.x) - 2) {
++        c.y = -12;
++        c.x = Math.random() * W;
++      }
++    }
++
++    if (!lite) updateRig(dt);
++
++    // particles
++    for (let i = particles.length - 1; i >= 0; i -= 1) {
++      const p = particles[i];
++      p.life -= dt;
++      if (p.life <= 0) {
++        particles.splice(i, 1);
++      } else {
++        p.vy += (p.g || 0) * dt;
++        p.x += p.vx * dt;
++        p.y += p.vy * dt;
++      }
++    }
++  }
++
++  function updateRig(dt) {
++    rig.t += dt;
++    const bl = BL();
++    const g = ground();
++
++    if (rig.phase === 'wait') {
++      rig.x = startX();
++      if (rig.t >= (rig.first ? 3.2 : 3)) {
++        rig.phase = 'drive';
++        rig.t = 0;
++        rig.first = false;
++      }
++      return;
++    }
++
++    if (rig.phase === 'drive') {
++      const dx = speed() * dt;
++      rig.x += dx;
++      rig.wheel += dx / (26 * S);
++      const p = clamp((rig.x - startX()) / (endX() - startX()), 0, 1);
++      rig.ballR = lerp(4 * S, rMax(), Math.pow(p, 0.55));
++      const bx = rig.x + bl + rig.ballR - 8 * S;
++      rig.ballRot += dx / rig.ballR;
++      clearRange(rig.x + bl - 30 * S, bx + rig.ballR + 14 * S);
++
++      // snow spray off the blade
++      rig.spawnAcc += dt * 46;
++      while (rig.spawnAcc >= 1) {
++        rig.spawnAcc -= 1;
++        const sx = rig.x + bl - 6 * S;
++        if (sx > -10 && sx < W) {
++          addParticle({
++            kind: 'spray',
++            x: sx,
++            y: g - (10 + Math.random() * 26) * S,
++            vx: 40 + Math.random() * 110,
++            vy: -(40 + Math.random() * 110),
++            g: 280,
++            life: 0.55 + Math.random() * 0.35,
++            max: 0.9,
++            r: (1.2 + Math.random() * 1.8) * S,
++          });
++        }
++      }
++
++      if (rig.x >= endX()) {
++        rig.x = endX();
++        rig.ballR = rMax();
++        clearRange(snowmanX() - rMax() - 6 * S, W + 10);
++        rig.phase = 'build';
++        rig.t = 0;
++      }
++    } else if (rig.phase === 'build') {
++      // tractor idles while the snowman is shaped
++    } else if (rig.phase === 'hold') {
++      const dx = rig.revSpeed * dt;
++      rig.x = Math.max(startX(), rig.x - dx);
++      rig.wheel -= dx / (26 * S);
++    }
++
++    // exhaust smoke whenever the tractor is on screen
++    const onScreen = rig.x + bl > 0;
++    if (onScreen) {
++      const rate = rig.phase === 'drive' ? 7 : 4;
++      if (Math.random() < rate * dt) {
++        addParticle({
++          kind: 'smoke',
++          x: rig.x + 134 * S,
++          y: g - 100 * S,
++          vx: -14 - Math.random() * 10,
++          vy: -(22 + Math.random() * 10),
++          g: 0,
++          life: 1.6,
++          max: 1.6,
++          r: (3 + Math.random() * 2) * S,
++        });
++      }
++    }
++
++    if (rig.phase === 'build' && rig.t >= 3.9) {
++      rig.phase = 'hold';
++      rig.t = 0;
++      rig.revSpeed = (rig.x - startX()) / 9;
++    } else if (rig.phase === 'hold' && rig.t >= 11) {
++      rig.phase = 'melt';
++      rig.t = 0;
++      for (let i = 0; i < 16; i += 1) {
++        addParticle({
++          kind: 'spark',
++          x: snowmanX() + (Math.random() - 0.5) * 60 * S,
++          y: g - Math.random() * 130 * S,
++          vx: (Math.random() - 0.5) * 30,
++          vy: -(10 + Math.random() * 30),
++          g: 0,
++          life: 0.9 + Math.random() * 0.6,
++          max: 1.5,
++          r: (1.5 + Math.random() * 2) * S,
++        });
++      }
++    } else if (rig.phase === 'melt' && rig.t >= 1.7) {
++      resetCycle(false);
++    }
++  }
++
++  /* ---------- drawing ---------- */
++  function drawPile(ctx) {
++    // smoothed heights (5-tap) so plow edges read as soft drifts
++    for (let i = 0; i < cols; i += 1) {
++      const a = heights[Math.max(0, i - 2)];
++      const b = heights[Math.max(0, i - 1)];
++      const c = heights[i];
++      const d = heights[Math.min(cols - 1, i + 1)];
++      const e = heights[Math.min(cols - 1, i + 2)];
++      smooth[i] = (a + 2 * b + 3 * c + 2 * d + e) / 9;
++    }
++
++    // back layer (depth)
++    ctx.beginPath();
++    ctx.moveTo(0, H);
++    for (let i = 0; i < cols; i += 1) {
++      const lift = (smooth[i] - base()) * 0.22 + 3 * S;
++      const wob = Math.sin(i * 0.09 + ph[1]) * 1.2 * S;
++      ctx.lineTo(i * COL, H - smooth[i] - lift - wob);
++    }
++    ctx.lineTo(W + COL * 2, H);
++    ctx.closePath();
++    ctx.fillStyle = '#d9e7f3';
++    ctx.fill();
++
++    // front layer
++    const grad = ctx.createLinearGradient(0, H - cap() - 10 * S, 0, H);
++    grad.addColorStop(0, '#ffffff');
++    grad.addColorStop(1, '#eef5fb');
++    ctx.beginPath();
++    ctx.moveTo(0, H);
++    for (let i = 0; i < cols; i += 1) {
++      ctx.lineTo(i * COL, H - smooth[i]);
++    }
++    ctx.lineTo(W + COL * 2, H);
++    ctx.closePath();
++    ctx.fillStyle = grad;
++    ctx.fill();
++
++    ctx.beginPath();
++    for (let i = 0; i < cols; i += 1) {
++      const y = H - smooth[i];
++      if (i === 0) ctx.moveTo(0, y);
++      else ctx.lineTo(i * COL, y);
++    }
++    ctx.strokeStyle = 'rgba(150, 185, 215, 0.55)';
++    ctx.lineWidth = 1.4;
++    ctx.stroke();
++  }
++
++  function drawBall(ctx, x, y, r, rot) {
++    if (r <= 0.5) return;
++    ctx.save();
++    ctx.beginPath();
++    ctx.arc(x, y, r, 0, TAU);
++    const g = ctx.createRadialGradient(
++      x - r * 0.35,
++      y - r * 0.4,
++      r * 0.1,
++      x,
++      y,
++      r,
++    );
++    g.addColorStop(0, '#ffffff');
++    g.addColorStop(0.65, '#eaf2fa');
++    g.addColorStop(1, '#c6d9ea');
++    ctx.fillStyle = g;
++    ctx.fill();
++    ctx.clip();
++    ctx.strokeStyle = 'rgba(140, 175, 208, 0.6)';
++    ctx.lineWidth = Math.max(1, r * 0.05);
++    ctx.lineCap = 'round';
++    for (let k = 0; k < 4; k += 1) {
++      const a = rot + k * 1.6;
++      ctx.beginPath();
++      ctx.arc(x, y, r * (0.45 + 0.13 * k), a, a + 0.9);
++      ctx.stroke();
++    }
++    ctx.restore();
++    ctx.beginPath();
++    ctx.arc(x, y, r, 0, TAU);
++    ctx.strokeStyle = 'rgba(120, 155, 190, 0.7)';
++    ctx.lineWidth = 1.3;
++    ctx.stroke();
++  }
++
++  function drawSnowman(ctx, tb, meltK) {
++    const R1 = rMax();
++    const R2 = R1 * 0.72;
++    const R3 = R1 * 0.53;
++    const g = ground();
++    const x = snowmanX();
++    const y1 = g - R1;
++    const y2 = y1 - (R1 + R2) * 0.82;
++    const y3 = y2 - (R2 + R3) * 0.82;
++
++    ctx.save();
++    if (meltK > 0) {
++      ctx.translate(x, g);
++      ctx.scale(1 + 0.12 * meltK, 1 - 0.92 * meltK);
++      ctx.translate(-x, -g);
++      ctx.globalAlpha = 1 - meltK;
++    }
++
++    drawBall(ctx, x, y1, R1, 0.6);
++
++    const pm = seg(tb, 0.2, 0.7);
++    if (pm > 0) {
++      const e = easeOutBack(pm);
++      drawBall(ctx, x, lerp(y1 - R1 * 0.4, y2, e), R2 * Math.max(0.05, e), 2.4);
++    }
++
++    const ph2 = seg(tb, 1.0, 0.7);
++    if (ph2 > 0) {
++      const e = easeOutBack(ph2);
++      drawBall(ctx, x, lerp(y2 - R2 * 0.4, y3, e), R3 * Math.max(0.05, e), 1.1);
++    }
++
++    // buttons
++    const pb = seg(tb, 1.7, 0.4);
++    if (pb > 0) {
++      ctx.fillStyle = '#2b2a2e';
++      for (let k = 0; k < 3; k += 1) {
++        ctx.beginPath();
++        ctx.arc(x + 1 * S, y2 - R2 * 0.38 + k * R2 * 0.38, 2.6 * S * pb, 0, TAU);
++        ctx.fill();
++      }
++    }
++
++    // scarf
++    const ps = seg(tb, 2.0, 0.5);
++    if (ps > 0) {
++      const sy = y3 + R3 * 0.82;
++      ctx.save();
++      ctx.globalAlpha *= ps;
++      ctx.lineCap = 'round';
++      ctx.strokeStyle = '#ff6418';
++      ctx.lineWidth = 7 * S;
++      ctx.beginPath();
++      ctx.moveTo(x - R3 * 0.8, sy - 1 * S);
++      ctx.quadraticCurveTo(x, sy + 7 * S, x + R3 * 0.8, sy - 1 * S);
++      ctx.stroke();
++      ctx.strokeStyle = '#4e8d43';
++      ctx.lineWidth = 2 * S;
++      ctx.beginPath();
++      ctx.moveTo(x - R3 * 0.6, sy + 1 * S);
++      ctx.quadraticCurveTo(x, sy + 8 * S, x + R3 * 0.6, sy + 1 * S);
++      ctx.stroke();
++      // tail
++      const sway = Math.sin(clock * 2.2) * 2 * S;
++      ctx.strokeStyle = '#ff6418';
++      ctx.lineWidth = 6 * S;
++      ctx.beginPath();
++      ctx.moveTo(x - R3 * 0.55, sy + 3 * S);
++      ctx.quadraticCurveTo(
++        x - R3 * 0.8 + sway,
++        sy + 14 * S,
++        x - R3 * 0.6 + sway,
++        sy + 24 * S,
++      );
++      ctx.stroke();
++      ctx.restore();
++    }
++
++    // face
++    const pf = seg(tb, 1.75, 0.45);
++    if (pf > 0) {
++      const e = easeOutBack(pf);
++      ctx.fillStyle = '#2b2a2e';
++      ctx.beginPath();
++      ctx.arc(x - R3 * 0.28, y3 - R3 * 0.2, 2.4 * S * e, 0, TAU);
++      ctx.arc(x + R3 * 0.34, y3 - R3 * 0.2, 2.4 * S * e, 0, TAU);
++      ctx.fill();
++      for (let k = 0; k < 5; k += 1) {
++        const a = 0.35 + k * 0.58;
++        ctx.beginPath();
++        ctx.arc(
++          x + R3 * 0.05 + Math.cos(a) * R3 * 0.42,
++          y3 + R3 * 0.12 + Math.sin(a) * R3 * 0.22,
++          1.5 * S * e,
++          0,
++          TAU,
++        );
++        ctx.fill();
++      }
++      // carrot nose
++      ctx.fillStyle = '#ff7a1a';
++      ctx.beginPath();
++      ctx.moveTo(x + R3 * 0.08, y3 - R3 * 0.02 - 3 * S * e);
++      ctx.lineTo(x + R3 * 0.08 + 17 * S * e, y3 + R3 * 0.08);
++      ctx.lineTo(x + R3 * 0.08, y3 - R3 * 0.02 + 3 * S * e);
++      ctx.closePath();
++      ctx.fill();
++    }
++
++    // arms
++    const pa = seg(tb, 2.3, 0.5);
++    if (pa > 0) {
++      const e = easeOutCubic(pa);
++      ctx.strokeStyle = '#6a4527';
++      ctx.lineWidth = 3 * S;
++      ctx.lineCap = 'round';
++      const ay = y2 - R2 * 0.15;
++      const len = 34 * S * e;
++      ctx.beginPath();
++      ctx.moveTo(x + R2 * 0.85, ay);
++      ctx.lineTo(x + R2 * 0.85 + len, ay - len * 0.55);
++      ctx.moveTo(x + R2 * 0.85 + len * 0.65, ay - len * 0.36);
++      ctx.lineTo(x + R2 * 0.85 + len * 0.78, ay - len * 0.8);
++      ctx.moveTo(x - R2 * 0.85, ay);
++      ctx.lineTo(x - R2 * 0.85 - len, ay - len * 0.45);
++      ctx.moveTo(x - R2 * 0.85 - len * 0.6, ay - len * 0.27);
++      ctx.lineTo(x - R2 * 0.85 - len * 0.72, ay - len * 0.7);
++      ctx.stroke();
++    }
++
++    // beanie hat drops in
++    const pt = seg(tb, 2.7, 0.8);
++    if (pt > 0) {
++      const e = easeOutBack(pt);
++      const hy = y3 - R3 * 0.62 - (1 - e) * 70 * S;
++      ctx.fillStyle = '#3f9a44';
++      ctx.beginPath();
++      ctx.moveTo(x - R3 * 0.9, hy + 6 * S);
++      ctx.quadraticCurveTo(x - R3 * 0.9, hy - R3 * 1.0, x, hy - R3 * 1.0);
++      ctx.quadraticCurveTo(x + R3 * 0.9, hy - R3 * 1.0, x + R3 * 0.9, hy + 6 * S);
++      ctx.closePath();
++      ctx.fill();
++      ctx.strokeStyle = '#2b6f31';
++      ctx.lineWidth = 1.2;
++      ctx.stroke();
++      ctx.fillStyle = '#fff';
++      ctx.beginPath();
++      if (ctx.roundRect) ctx.roundRect(x - R3 * 0.98, hy, R3 * 1.96, 10 * S, 5 * S);
++      else ctx.rect(x - R3 * 0.98, hy, R3 * 1.96, 10 * S);
++      ctx.fill();
++      ctx.strokeStyle = 'rgba(120,155,190,.7)';
++      ctx.stroke();
++      ctx.beginPath();
++      ctx.arc(x, hy - R3 * 1.0 - 3 * S, 5 * S, 0, TAU);
++      ctx.fillStyle = '#fff';
++      ctx.fill();
++      ctx.stroke();
++    }
++
++    ctx.restore();
++  }
++
++  function wheel(ctx, cx, cy, r, angle, lugs) {
++    ctx.save();
++    ctx.translate(cx, cy);
++    ctx.rotate(angle);
++    ctx.beginPath();
++    ctx.arc(0, 0, r, 0, TAU);
++    ctx.fillStyle = '#2a2a2e';
++    ctx.fill();
++    ctx.strokeStyle = '#17171a';
++    ctx.lineWidth = 3.4;
++    ctx.lineCap = 'round';
++    for (let i = 0; i < lugs; i += 1) {
++      const a = (i / lugs) * TAU;
++      ctx.beginPath();
++      ctx.moveTo(Math.cos(a) * (r - 3.6), Math.sin(a) * (r - 3.6));
++      ctx.lineTo(Math.cos(a) * (r + 1.2), Math.sin(a) * (r + 1.2));
++      ctx.stroke();
++    }
++    ctx.beginPath();
++    ctx.arc(0, 0, r * 0.58, 0, TAU);
++    ctx.fillStyle = '#ffc94d';
++    ctx.fill();
++    ctx.strokeStyle = '#e0a21c';
++    ctx.lineWidth = 1.6;
++    ctx.stroke();
++    ctx.strokeStyle = '#e0a21c';
++    ctx.lineWidth = 2.2;
++    for (let i = 0; i < 4; i += 1) {
++      const a = (i / 4) * TAU;
++      ctx.beginPath();
++      ctx.moveTo(0, 0);
++      ctx.lineTo(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55);
++      ctx.stroke();
++    }
++    ctx.beginPath();
++    ctx.arc(0, 0, r * 0.14, 0, TAU);
++    ctx.fillStyle = '#7a5a12';
++    ctx.fill();
++    ctx.restore();
++  }
++
++  function drawTractor(ctx) {
++    const moving = rig.phase === 'drive' || rig.phase === 'hold';
++    const bob = moving
++      ? Math.sin(clock * 26) * 0.7 + Math.sin(clock * 11) * 0.5
++      : Math.sin(clock * 14) * 0.5;
++    ctx.save();
++    ctx.translate(rig.x, ground() + bob * S);
++    ctx.scale(S, S);
++    ctx.lineJoin = 'round';
++
++    // blade arm + hydraulic ram (behind hood)
++    ctx.fillStyle = '#5b6b7d';
++    ctx.beginPath();
++    ctx.moveTo(140, -38);
++    ctx.lineTo(188, -34);
++    ctx.lineTo(188, -26);
++    ctx.lineTo(140, -28);
++    ctx.closePath();
++    ctx.fill();
++    ctx.strokeStyle = '#8796a6';
++    ctx.lineWidth = 4;
++    ctx.beginPath();
++    ctx.moveTo(136, -52);
++    ctx.lineTo(186, -58);
++    ctx.stroke();
++
++    // exhaust pipe
++    ctx.fillStyle = '#3a3f47';
++    ctx.fillRect(131, -100, 6, 40);
++    ctx.fillRect(129, -102, 10, 4);
++
++    // chassis
++    ctx.fillStyle = '#34363b';
++    ctx.fillRect(22, -36, 130, 9);
++
++    // hood
++    ctx.fillStyle = '#ff6418';
++    ctx.beginPath();
++    ctx.moveTo(74, -64);
++    ctx.lineTo(142, -64);
++    ctx.quadraticCurveTo(154, -64, 154, -52);
++    ctx.lineTo(154, -34);
++    ctx.lineTo(74, -34);
++    ctx.closePath();
++    ctx.fill();
++    ctx.fillStyle = '#e9530c';
++    ctx.fillRect(74, -42, 80, 8);
++    ctx.strokeStyle = '#b8420a';
++    ctx.lineWidth = 1.4;
++    ctx.stroke();
++    // grille
++    ctx.strokeStyle = '#7a2d05';
++    ctx.lineWidth = 1.6;
++    for (let i = 0; i < 4; i += 1) {
++      ctx.beginPath();
++      ctx.moveTo(144 + i * 2.8, -58);
++      ctx.lineTo(144 + i * 2.8, -40);
++      ctx.stroke();
++    }
++    // snow on the hood
++    ctx.fillStyle = '#ffffff';
++    ctx.beginPath();
++    ctx.moveTo(82, -64);
++    ctx.quadraticCurveTo(92, -73, 104, -66);
++    ctx.quadraticCurveTo(118, -74, 132, -65);
++    ctx.lineTo(138, -64);
++    ctx.closePath();
++    ctx.fill();
++
++    // cab
++    ctx.fillStyle = '#ff6418';
++    ctx.beginPath();
++    ctx.moveTo(14, -94);
++    ctx.lineTo(80, -94);
++    ctx.lineTo(84, -34);
++    ctx.lineTo(10, -34);
++    ctx.closePath();
++    ctx.fill();
++    ctx.strokeStyle = '#b8420a';
++    ctx.lineWidth = 1.6;
++    ctx.stroke();
++    // window
++    ctx.fillStyle = '#cfe9f5';
++    ctx.beginPath();
++    ctx.moveTo(22, -88);
++    ctx.lineTo(74, -88);
++    ctx.lineTo(77, -48);
++    ctx.lineTo(19, -48);
++    ctx.closePath();
++    ctx.fill();
++    ctx.strokeStyle = '#2f3b49';
++    ctx.lineWidth = 2.2;
++    ctx.stroke();
++    // driver
++    ctx.fillStyle = '#2f5d9e';
++    ctx.fillRect(38, -56, 22, 10);
++    ctx.fillStyle = '#f2c9a0';
++    ctx.beginPath();
++    ctx.arc(49, -67, 8, 0, TAU);
++    ctx.fill();
++    ctx.fillStyle = '#3f9a44';
++    ctx.beginPath();
++    ctx.arc(49, -70, 8.2, Math.PI, TAU);
++    ctx.fill();
++    ctx.fillStyle = '#fff';
++    ctx.beginPath();
++    ctx.arc(49, -78.5, 2.6, 0, TAU);
++    ctx.fill();
++    ctx.fillStyle = '#2b2a2e';
++    ctx.beginPath();
++    ctx.arc(52, -67, 1.1, 0, TAU);
++    ctx.fill();
++    // window glare
++    ctx.strokeStyle = 'rgba(255,255,255,.7)';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.moveTo(26, -84);
++    ctx.lineTo(24, -62);
++    ctx.stroke();
++    // roof + snow
++    ctx.fillStyle = '#2f3b49';
++    ctx.beginPath();
++    if (ctx.roundRect) ctx.roundRect(8, -102, 80, 9, 3);
++    else ctx.rect(8, -102, 80, 9);
++    ctx.fill();
++    ctx.fillStyle = '#ffffff';
++    ctx.beginPath();
++    ctx.moveTo(10, -102);
++    ctx.quadraticCurveTo(22, -112, 38, -104);
++    ctx.quadraticCurveTo(56, -113, 70, -104);
++    ctx.quadraticCurveTo(80, -108, 86, -102);
++    ctx.closePath();
++    ctx.fill();
++    ctx.strokeStyle = 'rgba(140,175,208,.7)';
++    ctx.lineWidth = 1;
++    ctx.stroke();
++
++    // rear fender + wheels
++    ctx.strokeStyle = '#e9530c';
++    ctx.lineWidth = 5;
++    ctx.beginPath();
++    ctx.arc(46, -26, 31, Math.PI * 1.02, Math.PI * 1.98);
++    ctx.stroke();
++    wheel(ctx, 46, -26, 26, rig.wheel, 14);
++    wheel(ctx, 128, -16, 16, rig.wheel * 1.6, 10);
++
++    // headlight + glow
++    const glow = ctx.createRadialGradient(156, -48, 1, 156, -48, 22);
++    glow.addColorStop(0, 'rgba(255,225,130,.85)');
++    glow.addColorStop(1, 'rgba(255,225,130,0)');
++    ctx.fillStyle = glow;
++    ctx.beginPath();
++    ctx.arc(156, -48, 22, 0, TAU);
++    ctx.fill();
++    ctx.fillStyle = '#ffe27a';
++    ctx.beginPath();
++    ctx.arc(153, -48, 4.6, 0, TAU);
++    ctx.fill();
++    ctx.strokeStyle = '#b8870f';
++    ctx.lineWidth = 1.2;
++    ctx.stroke();
++
++    // plow blade (front-most)
++    ctx.fillStyle = '#4a5a6c';
++    ctx.beginPath();
++    ctx.moveTo(180, 0);
++    ctx.quadraticCurveTo(204, -26, 190, -64);
++    ctx.lineTo(202, -64);
++    ctx.quadraticCurveTo(220, -26, 198, 0);
++    ctx.closePath();
++    ctx.fill();
++    ctx.strokeStyle = '#2f3b49';
++    ctx.lineWidth = 1.6;
++    ctx.stroke();
++    ctx.strokeStyle = 'rgba(255,255,255,.35)';
++    ctx.lineWidth = 2;
++    ctx.beginPath();
++    ctx.moveTo(190, -4);
++    ctx.quadraticCurveTo(212, -28, 198, -60);
++    ctx.stroke();
++    ctx.fillStyle = '#17171a';
++    ctx.fillRect(179, -3, 19, 3);
++
++    ctx.restore();
++  }
++
++  function drawParticles(ctx) {
++    for (let i = 0; i < particles.length; i += 1) {
++      const p = particles[i];
++      const k = clamp(p.life / p.max, 0, 1);
++      if (p.kind === 'smoke') {
++        const r = p.r * (1 + (1 - k) * 2.4);
++        ctx.globalAlpha = 0.5 * k;
++        ctx.fillStyle = '#aab5c3';
++        ctx.beginPath();
++        ctx.arc(p.x, p.y, r, 0, TAU);
++        ctx.fill();
++      } else if (p.kind === 'spark') {
++        ctx.globalAlpha = k;
++        ctx.fillStyle = '#ffffff';
++        ctx.strokeStyle = 'rgba(120,165,210,.9)';
++        ctx.lineWidth = 1;
++        ctx.beginPath();
++        ctx.arc(p.x, p.y, p.r, 0, TAU);
++        ctx.fill();
++        ctx.stroke();
++      } else {
++        ctx.globalAlpha = Math.min(1, k * 1.6);
++        ctx.fillStyle = '#ffffff';
++        ctx.strokeStyle = 'rgba(120,165,210,.7)';
++        ctx.lineWidth = 0.8;
++        ctx.beginPath();
++        ctx.arc(p.x, p.y, p.r, 0, TAU);
++        ctx.fill();
++        ctx.stroke();
++      }
++    }
++    ctx.globalAlpha = 1;
++  }
++
++  function drawFlakes(ctx) {
++    // soft depth: small flakes dimmer, big flakes crisp
++    const layers = [
++      { min: 0, max: 1.9, a: 0.7 },
++      { min: 1.9, max: 2.9, a: 0.9 },
++      { min: 2.9, max: 99, a: 1 },
++    ];
++    ctx.strokeStyle = 'rgba(110, 155, 205, 0.75)';
++    ctx.lineWidth = 0.9;
++    ctx.fillStyle = '#ffffff';
++    for (let l = 0; l < layers.length; l += 1) {
++      const L = layers[l];
++      ctx.globalAlpha = L.a;
++      ctx.beginPath();
++      for (let i = 0; i < flakes.length; i += 1) {
++        const f = flakes[i];
++        if (f.r >= L.min && f.r < L.max) {
++          ctx.moveTo(f.x + f.r, f.y);
++          ctx.arc(f.x, f.y, f.r, 0, TAU);
++        }
++      }
++      ctx.fill();
++      ctx.stroke();
++    }
++    // crystal flakes
++    ctx.globalAlpha = 1;
++    ctx.strokeStyle = 'rgba(120, 165, 215, 0.95)';
++    ctx.lineWidth = 1.4;
++    ctx.lineCap = 'round';
++    ctx.beginPath();
++    for (let i = 0; i < crystals.length; i += 1) {
++      const c = crystals[i];
++      for (let k = 0; k < 3; k += 1) {
++        const a = c.rot + (k * Math.PI) / 3;
++        ctx.moveTo(c.x - Math.cos(a) * c.r, c.y - Math.sin(a) * c.r);
++        ctx.lineTo(c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r);
++      }
++    }
++    ctx.stroke();
++  }
++
++  function draw(ctx) {
++    if (!W) return;
++    drawPile(ctx);
++
++    if (!lite) {
++      if (rig.phase === 'build' || rig.phase === 'hold') {
++        drawSnowman(ctx, rig.phase === 'build' ? rig.t : rig.t + 3.9, 0);
++      } else if (rig.phase === 'melt') {
++        drawSnowman(ctx, 10, easeOutCubic(clamp(rig.t / 1.6, 0, 1)));
++      }
++      if (rig.phase === 'drive') {
++        const bx = rig.x + BL() + rig.ballR - 8 * S;
++        drawBall(ctx, bx, ground() - rig.ballR + 2 * S, rig.ballR, rig.ballRot);
++      } else if (rig.phase === 'build') {
++        // the finished ball is the snowman's base, drawn by drawSnowman
++      }
++      if (rig.phase !== 'wait' && rig.x + BL() > -20) drawTractor(ctx);
++    }
++
++    drawParticles(ctx);
++    drawFlakes(ctx);
++  }
++
++  /* run the sim ahead so a static frame (reduced motion) shows the finished scene */
++  function warm() {
++    let guard = 0;
++    while (guard < 2000 && !(rig.phase === 'hold' && rig.t > 1.5)) {
++      update(0.05);
++      guard += 1;
++      if (lite && guard > 300) break;
++    }
++    // make the sim state calm: freeze particles
++    particles = [];
++  }
++
++  return {
++    resize,
++    update,
++    draw,
++    warm,
++    get width() {
++      return W;
++    },
++    get height() {
++      return H;
++    },
++    get state() {
++      return { phase: rig.phase, t: rig.t, x: rig.x, clock };
++    },
++  };
++}
