@@ -200,7 +200,16 @@ app.get('/api/health', async (req, res) => {
         });
     }
 });
+/*
+ * Lightweight keep-alive endpoint (no DB query)
+ */
+app.get('/api/ping', (req, res) => {
+    res.status(200).json({ ok: true });
+});
 
+/*
+ * Start server
+ */
 /*
  * Start server
  */
@@ -208,4 +217,23 @@ app.listen(PORT, '0.0.0.0', () => {
     console.log(
         `Campus Store backend running on 0.0.0.0:${PORT}`,
     );
+
+    const externalUrl = process.env.RENDER_EXTERNAL_URL;
+    if (process.env.NODE_ENV === 'production' && externalUrl) {
+        const pingUrl = `${externalUrl.replace(/\/$/, '')}/api/ping`;
+        const TEN_MINUTES_MS = 10 * 60 * 1000;
+
+        setInterval(async () => {
+            try {
+                const response = await fetch(pingUrl, {
+                    signal: AbortSignal.timeout(10000),
+                });
+                if (!response.ok) {
+                    console.warn(`Keep-alive ping returned ${response.status}`);
+                }
+            } catch (error) {
+                console.warn('Keep-alive ping failed:', error.message);
+            }
+        }, TEN_MINUTES_MS).unref();
+    }
 });
