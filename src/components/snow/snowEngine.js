@@ -69,6 +69,7 @@ export function createSnowEngine() {
   let crystals = [];
   let particles = [];
   let gifts = [];
+  let caps = []; // phone only: snow caps sitting on the search bar + buttons
 
   const ph = [Math.random() * TAU, Math.random() * TAU, Math.random() * TAU];
 
@@ -106,17 +107,19 @@ export function createSnowEngine() {
   const ground = () => B - 3 * S;
   const startX = () => -BL() - 12 * S;
   const endX = () => snowmanX() - rMax() - BL() + 8 * S;
-  const speed = () => clamp(W / 13, 90, 160);
+  const speed = () => clamp(W / 9, 45, 160);
+  const mobile = () => W < 900;
   const cap = () => (lite ? 12 : 33) * S;
   const base = () => 5 * S;
-  const zoom = () => (yard ? clamp(yard.k * 0.85, 0.55, 1.05) : 0.8);
+  const zoom = () =>
+    yard ? (mobile() ? clamp(yard.k * 0.9, 0.38, 1.05) : clamp(yard.k * 0.85, 0.55, 1.05)) : 0.8;
 
   const ux = (x) => (x - yard.x) / yard.k; // canvas -> svg units
   const sx = (u) => yard.x + u * yard.k; // svg -> canvas
   const sy = (v) => yard.y + v * yard.k;
 
   function buildFlakes() {
-    const count = clamp(Math.round((W * H) / 8500), 60, 190);
+    const count = clamp(Math.round((W * H) / 8500), W < 900 ? 36 : 60, 190);
     flakes = [];
     for (let i = 0; i < count; i += 1) flakes.push(spawnFlake(true));
     crystals = [];
@@ -163,7 +166,14 @@ export function createSnowEngine() {
   }
 
   function setYard(g) {
-    yard = g && g.k > 0 ? { x: g.x, y: g.y, k: g.k } : null;
+    yard =
+      g && g.k > 0
+        ? { x: g.x, y: g.y, k: g.k, u0: g.u0 ?? 8, u1: g.u1 ?? 612 }
+        : null;
+  }
+
+  function setCaps(list) {
+    caps = list || [];
   }
 
   function pointer(x, y) {
@@ -181,8 +191,8 @@ export function createSnowEngine() {
     W = Math.max(1, w);
     H = Math.max(1, h);
     B = clamp(b || H, Math.min(H, 200), H);
-    S = clamp(Math.min(H / 560, W / 1000), 0.5, 1.25) * TRACTOR_SCALE;
-    lite = W < 640;
+    S = clamp(Math.min(H / 560, W / 1000), W < 900 ? 0.5 : 0.62, 1.25) * TRACTOR_SCALE;
+    lite = W < 300;
 
     const n = Math.ceil(W / COL) + 2;
     const prevClear = clearedAt;
@@ -230,7 +240,7 @@ export function createSnowEngine() {
     if (yard) {
       const u = ux(x);
       if (u > ROOF.x0 && u < ROOF.x1) s = Math.min(s, sy(roofLine(u)) - 1);
-      else if (u > 8 && u < 612) s = Math.min(s, sy(HILL_Y));
+      else if (u > yard.u0 && u < yard.u1) s = Math.min(s, sy(HILL_Y));
     }
     return s;
   }
@@ -332,11 +342,15 @@ export function createSnowEngine() {
 
   function sleighPath(x) {
     const Z = zoom();
+    const enter = -240 * Z * (1 - easeOutCubic(clamp(sl.t / 1.4, 0, 1)));
+    if (mobile()) {
+      // phones: one steady lane across the top, just above the house sticker
+      return 100 * Z + 3 + Math.sin(sl.t * 2.4) * 2 * Z + enter;
+    }
     const cx = sx(440);
     const yTop = 118 * Z + 14; // keeps the whole sleigh inside the hero
     const yHouse = Math.max(yTop + 30, sy(ROOF.yPeak) - 112 * Z);
     const sigma = 0.12 * W + 60;
-    const enter = -240 * Z * (1 - easeOutCubic(clamp(sl.t / 1.4, 0, 1)));
     return (
       yTop +
       (yHouse - yTop) * Math.exp(-Math.pow((x - cx) / sigma, 2)) +
@@ -358,22 +372,21 @@ export function createSnowEngine() {
       return;
     }
     sl.t += dt;
-    const xs = W * 0.34;
-    sl.vx = (W + 200 * Z - xs) / SLEIGH_FLY;
+    const fly = mobile() ? 6 : SLEIGH_FLY;
+    const xs = mobile() ? W * 0.42 : W * 0.34;
+    sl.vx = (W + 200 * Z - xs) / fly;
     sl.x = xs + sl.vx * sl.t;
     sl.y = sleighPath(sl.x);
     sl.ang = Math.atan2(sleighPath(sl.x + 12) - sleighPath(sl.x - 12), 24) * 0.8;
 
     // gift drops: first one aimed at the chimney, then two more
     if (sl.gifts === 0) {
-      const d = sy(CHIMNEY.top) - (sl.y + 20 * Z);
-      if (d > 20) {
-        const tf = Math.sqrt((2 * d) / GRAVITY);
-        if (sl.x >= sx(CHIMNEY.x) - 0.9 * sl.vx * tf) {
-          dropGift(true);
-          sl.gifts = 1;
-          sl.giftT = 0;
-        }
+      const d = Math.max(20, sy(CHIMNEY.top) - (sl.y + 20 * Z));
+      const tf = Math.sqrt((2 * d) / GRAVITY);
+      if (sl.x >= sx(CHIMNEY.x) - 0.9 * sl.vx * tf) {
+        dropGift(true);
+        sl.gifts = 1;
+        sl.giftT = 0;
       }
     } else if (sl.gifts < 3) {
       sl.giftT += dt;
@@ -403,7 +416,7 @@ export function createSnowEngine() {
 
     if (sl.x > W + 200 * Z) {
       sl.flying = false;
-      sl.timer = Math.max(0.5, SLEIGH_PERIOD - SLEIGH_FLY);
+      sl.timer = Math.max(0.5, SLEIGH_PERIOD - (mobile() ? 6 : SLEIGH_FLY));
     }
   }
 
@@ -445,7 +458,7 @@ export function createSnowEngine() {
         }
         let surf = B - base();
         if (u > ROOF.x0 + 6 && u < ROOF.x1 - 6) surf = sy(roofLine(u));
-        else if (u > 8 && u < 612) surf = sy(HILL_Y);
+        else if (u > yard.u0 && u < yard.u1) surf = sy(HILL_Y);
         if (g.y + g.size * 0.5 >= surf) {
           g.y = surf - g.size * 0.5;
           g.state = 'rest';
@@ -514,7 +527,7 @@ export function createSnowEngine() {
         roofCover[i] = Math.min(1, roofCover[i] + dt / ROOF_FILL);
       }
       // chimney smoke
-      if (Math.random() < 6 * dt) {
+      if (Math.random() < (mobile() ? 3.5 : 6) * dt) {
         const k = yard.k;
         addParticle({
           kind: 'csmoke',
@@ -1179,31 +1192,6 @@ export function createSnowEngine() {
     wheel(ctx, 36, -24, 24, rig.wheel, 12);
     wheel(ctx, 100, -13, 13, rig.wheel * 1.8, 9);
 
-    // cute face on the hood: big eye + smile + blush
-    ctx.fillStyle = 'rgba(255, 120, 120, .45)';
-    ctx.beginPath();
-    ctx.arc(94, -34, 4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#7a2d05';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(104, -44, 7, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#2b2a2e';
-    ctx.beginPath();
-    ctx.arc(106, -43.5, 3.4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(107, -45, 1.1, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = '#7a2d05';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(106, -36, 5, 0.25, Math.PI - 0.25);
-    ctx.stroke();
     // headlight glow
     const glow = ctx.createRadialGradient(122, -44, 1, 122, -44, 18);
     glow.addColorStop(0, 'rgba(255,225,130,.8)');
@@ -1524,6 +1512,31 @@ export function createSnowEngine() {
     }
   }
 
+  /* phone only: fluffy snow caps resting on the search bar and buttons */
+  function drawCaps(ctx) {
+    if (!mobile() || !caps.length) return;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(150, 185, 215, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < caps.length; i += 1) {
+      const c = caps[i];
+      const x0 = c.x + 9;
+      const x1 = c.x + c.w - 9;
+      const y = c.y;
+      ctx.beginPath();
+      ctx.moveTo(x0, y + 3);
+      for (let px = x0; px <= x1; px += 3) {
+        const bump = 3 + 3.4 * Math.abs(Math.sin(px * 0.085 + i * 1.7 + ph[2]));
+        ctx.lineTo(px, y - bump);
+      }
+      ctx.lineTo(x1, y + 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   function drawParticles(ctx) {
     for (let i = 0; i < particles.length; i += 1) {
       const p = particles[i];
@@ -1639,6 +1652,7 @@ export function createSnowEngine() {
       if (rig.phase !== 'wait' && rig.x + BL() > -20 && rig.x < W + 10) drawTractor(ctx);
     }
 
+    drawCaps(ctx);
     drawParticles(ctx);
     if (!lite) {
       drawGifts(ctx);
@@ -1666,6 +1680,7 @@ export function createSnowEngine() {
     draw,
     warm,
     setYard,
+    setCaps,
     pointer,
     get width() {
       return W;
