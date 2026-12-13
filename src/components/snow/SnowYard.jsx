@@ -15,6 +15,7 @@ function Reindeer({
 
   return (
     <g
+      className="yard-deer"
       transform={`translate(${x} ${y}) scale(${flip ? -scale : scale} ${scale})`}
     >
       {/* far legs */}
